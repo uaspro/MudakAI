@@ -9,13 +9,6 @@ $ErrorActionPreference = "Stop"
 Import-Module "$PSScriptRoot/../../pi-shared-infrastructure/library/scripts/Deploy-Common.psm1" -Force
 Import-Module "$PSScriptRoot/../../pi-shared-infrastructure/library/scripts/Build-DockerImage.psm1" -Force
 
-Assert-EnvironmentVariables -Variables @(
-    "TF_VAR_registry_password",
-    "TF_VAR_discord_bot_token",
-    "TF_VAR_openai_api_key",
-    "TF_VAR_azure_storage_connection_string",
-    "TF_VAR_azure_service_bus_connection_string"
-)
 
 Set-KubernetesContext -Context "t3-k3s"
 

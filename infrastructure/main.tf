@@ -20,8 +20,8 @@ resource "kubernetes_secret" "registry_credentials" {
       auths = {
         (local.registry_host) = {
           username = "admin"
-          password = var.registry_password
-          auth     = base64encode("admin:${var.registry_password}")
+          password = local.registry_password
+          auth     = base64encode("admin:${local.registry_password}")
         }
       }
     })
@@ -55,7 +55,7 @@ module "tts_api" {
   force_update = false
 
   helm_set_sensitive_values = {
-    "app.secret.data.ServiceBusConnectionString" = var.azure_service_bus_connection_string
+    "app.secret.data.ServiceBusConnectionString" = local.azure_service_bus_connection_string
   }
   depends_on = [helm_release.dapr, kubernetes_secret.registry_credentials]
 }
@@ -71,11 +71,11 @@ module "tts_functions" {
   force_update = false
 
   helm_set_sensitive_values = {
-    "app.secret.data.AzureWebJobsStorage" = var.azure_storage_connection_string
-    "app.secret.data.BlobStorage"         = var.azure_storage_connection_string
-    "app.secret.data.ServiceBusListen"    = var.azure_service_bus_connection_string
-    "app.secret.data.ServiceBusSend"      = var.azure_service_bus_connection_string
-    "app.secret.data.OpenAIApiKey"        = var.openai_api_key
+    "app.secret.data.AzureWebJobsStorage" = local.azure_storage_connection_string
+    "app.secret.data.BlobStorage"         = local.azure_storage_connection_string
+    "app.secret.data.ServiceBusListen"    = local.azure_service_bus_connection_string
+    "app.secret.data.ServiceBusSend"      = local.azure_service_bus_connection_string
+    "app.secret.data.OpenAIApiKey"        = local.openai_api_key
   }
   depends_on = [helm_release.dapr, kubernetes_secret.registry_credentials]
 }
@@ -91,10 +91,10 @@ module "voice_functions" {
   force_update = false
 
   helm_set_sensitive_values = {
-    "app.secret.data.AzureWebJobsStorage" = var.azure_storage_connection_string
-    "app.secret.data.BlobStorage"         = var.azure_storage_connection_string
-    "app.secret.data.ServiceBus"          = var.azure_service_bus_connection_string
-    "app.secret.data.DiscordBotToken"     = var.discord_bot_token
+    "app.secret.data.AzureWebJobsStorage" = local.azure_storage_connection_string
+    "app.secret.data.BlobStorage"         = local.azure_storage_connection_string
+    "app.secret.data.ServiceBus"          = local.azure_service_bus_connection_string
+    "app.secret.data.DiscordBotToken"     = local.discord_bot_token
   }
   depends_on = [helm_release.dapr, kubernetes_secret.registry_credentials]
 }
@@ -110,9 +110,9 @@ module "chat_webservice" {
   force_update = false
 
   helm_set_sensitive_values = {
-    "app.secret.data.DiscordBotToken"              = var.discord_bot_token
-    "app.secret.data.OpenAIApiKey"                 = var.openai_api_key
-    "app.secret.data.TableStorageConnectionString" = var.azure_storage_connection_string
+    "app.secret.data.DiscordBotToken"              = local.discord_bot_token
+    "app.secret.data.OpenAIApiKey"                 = local.openai_api_key
+    "app.secret.data.TableStorageConnectionString" = local.azure_storage_connection_string
   }
   depends_on = [helm_release.dapr, kubernetes_secret.registry_credentials, module.tts_api, module.tts_functions, module.voice_functions]
 }

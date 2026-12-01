@@ -9,6 +9,10 @@ terraform {
   }
 
   required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
     kubernetes = {
       source  = "hashicorp/kubernetes"
       version = "~> 2.23"
@@ -30,4 +34,10 @@ provider "helm" {
     config_path    = "~/.kube/config"
     config_context = var.kubernetes_context
   }
+}
+
+# Deployment secrets come from the shared Key Vault in this subscription.
+provider "azurerm" {
+  features {}
+  subscription_id = "357ed98e-86a8-4d71-8297-cddb346f5aeb"
 }

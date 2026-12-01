@@ -37,13 +37,13 @@ Use PowerShell with Terraform, Helm, kubectl, an authenticated Azure CLI session
 and access to Kubernetes context `t3-k3s`. Image builds also need Docker buildx
 and SSH/SCP access to `uaspro@t3`, as required by the shared image builder.
 
-Set these existing environment inputs without committing their values:
+Terraform reads these secrets from the shared Key Vault `kv-pi-homelab` (`pi-shared-infrastructure`):
 
-- `TF_VAR_registry_password`
-- `TF_VAR_discord_bot_token`
-- `TF_VAR_openai_api_key`
-- `TF_VAR_azure_storage_connection_string`
-- `TF_VAR_azure_service_bus_connection_string`
+- `registry-password`
+- `discord-bot-token`
+- `openai-api-key`
+- `azure-storage-connection-string`
+- `azure-service-bus-connection-string`
 
 ```powershell
 ./infrastructure/deploy.ps1 -AutoApprove
