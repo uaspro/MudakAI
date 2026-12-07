@@ -1,0 +1,141 @@
+# MudakAI: the Discord chat and text-to-speech bot (namespace mudakai on t3-k3s, with Dapr in
+# dapr-system): chat web service, speech API, speech Functions worker, and voice Functions. Stages call
+# infrastructure/deploy.ps1 entry points, so a hand deployment and the pipeline share one
+# implementation; the terraform step plans and applies infrastructure/ with the version the build
+# pushed for all four images. A new version tag rolls each application out (the hand path no longer
+# restarts them), Terraform waits for the Helm rollouts, and the health gate checks that every
+# Deployment runs the run version. The services have no public URL, so health is the Deployments.
+#
+# No test stage: the repository's suites are the .NET tests (fakes) and the chart rendering tests,
+# both in the build; the local Compose setup needs a real Service Bus connection.
+schema: 1
+name: MudakAI
+description: Discord chat and text-to-speech bot; four images and Dapr on t3-k3s, deployed with Terraform.
+
+triggers:
+  - branches:
+      include: [master]
+    paths:
+      include:
+        - "src/**"
+        - "tests/**"
+        - "infrastructure/**"
+        - "global.json"
+        - ".pi-ops/mudak-ai.yml"
+      exclude: ["**/*.md"]
+    stages: [build, deploy]   # a push stops at the Terraform plan approval
+
+checkout:
+  path: mudak-ai
+  repositories:
+    - name: pi-shared-infrastructure   # deploy.ps1 and Terraform use ../../pi-shared-infrastructure
+      ref: main
+
+images:
+  - name: mudakai-tts-api
+  - name: mudakai-tts-functions
+  - name: mudakai-voice-functions
+  - name: mudakai-chat
+
+environments:
+  prod:
+    deployments:
+      - name: chat
+        image: mudakai-chat
+        kubernetes: { namespace: mudakai, deployment: chat-webservice, context: t3-k3s }
+      - name: tts-api
+        image: mudakai-tts-api
+        kubernetes: { namespace: mudakai, deployment: tts-api, context: t3-k3s }
+      - name: tts-functions
+        image: mudakai-tts-functions
+        kubernetes: { namespace: mudakai, deployment: tts-functions, context: t3-k3s }
+      - name: voice-functions
+        image: mudakai-voice-functions
+        kubernetes: { namespace: mudakai, deployment: voice-functions, context: t3-k3s }
+
+stages:
+  - name: build
+    kind: build
+    jobs:
+      - name: dotnet
+        displayName: .NET tests
+        steps:
+          - displayName: dotnet test MudakAI.Tests
+            script: |
+              dotnet test --project tests/MudakAI.Tests/MudakAI.Tests.csproj -c Release; exit $LASTEXITCODE
+            shell: powershell
+            dryRun: run
+      - name: charts
+        displayName: Chart rendering tests
+        steps:
+          - displayName: python -m unittest (infrastructure/tests)
+            script: |
+              python -m unittest discover -s infrastructure/tests -v; exit $LASTEXITCODE
+            shell: powershell
+            dryRun: run
+      - name: images
+        displayName: Images
+        dependsOn: [dotnet, charts]
+        steps:
+          - name: tts_api
+            displayName: Build and push mudakai-tts-api
+            script: ./infrastructure/deploy.ps1 -Stage Build -Image tts-api -Version $(run.version)
+            shell: powershell
+            dryRun: run              # builds without pushing when PI_OPS_DRY_RUN=true
+            produces: [mudakai-tts-api]
+          - name: tts_functions
+            displayName: Build and push mudakai-tts-functions
+            script: ./infrastructure/deploy.ps1 -Stage Build -Image tts-functions -Version $(run.version)
+            shell: powershell
+            dryRun: run
+            produces: [mudakai-tts-functions]
+          - name: voice_functions
+            displayName: Build and push mudakai-voice-functions
+            script: ./infrastructure/deploy.ps1 -Stage Build -Image voice-functions -Version $(run.version)
+            shell: powershell
+            dryRun: run
+            produces: [mudakai-voice-functions]
+          - name: chat
+            displayName: Build and push mudakai-chat
+            script: ./infrastructure/deploy.ps1 -Stage Build -Image chat-webservice -Version $(run.version)
+            shell: powershell
+            dryRun: run
+            produces: [mudakai-chat]
+
+  - name: deploy
+    kind: deploy
+    environment: prod
+    steps:
+      - displayName: Secrets, kube context, chart dependencies
+        script: ./infrastructure/deploy.ps1 -Stage Prepare
+        shell: powershell
+        dryRun: run
+      - terraform:
+          directory: infrastructure
+          backendKey: mudakai/terraform.tfstate
+          vars:
+            tts_api_image_tag: $(run.version)
+            tts_functions_image_tag: $(run.version)
+            voice_functions_image_tag: $(run.version)
+            chat_image_tag: $(run.version)
+          approval: required
+      - healthCheck: {}
+
+  - name: rollback
+    kind: rollback
+    rollbackOf: deploy
+    steps:
+      - displayName: Secrets, kube context, chart dependencies
+        script: ./infrastructure/deploy.ps1 -Stage Prepare
+        shell: powershell
+        dryRun: run
+      - terraform:
+          directory: infrastructure
+          backendKey: mudakai/terraform.tfstate
+          vars:
+            tts_api_image_tag: $(environment.previousVersion)
+            tts_functions_image_tag: $(environment.previousVersion)
+            voice_functions_image_tag: $(environment.previousVersion)
+            chat_image_tag: $(environment.previousVersion)
+          approval: auto             # restores the last good version without waiting
+      - healthCheck: {}

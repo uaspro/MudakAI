@@ -54,6 +54,10 @@ module "tts_api" {
 
   force_update = false
 
+  helm_set_values = {
+    "app.image.tag" = var.tts_api_image_tag
+  }
+
   helm_set_sensitive_values = {
     "app.secret.data.ServiceBusConnectionString" = local.azure_service_bus_connection_string
   }
@@ -69,6 +73,10 @@ module "tts_functions" {
   create_namespace = false
 
   force_update = false
+
+  helm_set_values = {
+    "app.image.tag" = var.tts_functions_image_tag
+  }
 
   helm_set_sensitive_values = {
     "app.secret.data.AzureWebJobsStorage" = local.azure_storage_connection_string
@@ -90,6 +98,10 @@ module "voice_functions" {
 
   force_update = false
 
+  helm_set_values = {
+    "app.image.tag" = var.voice_functions_image_tag
+  }
+
   helm_set_sensitive_values = {
     "app.secret.data.AzureWebJobsStorage" = local.azure_storage_connection_string
     "app.secret.data.BlobStorage"         = local.azure_storage_connection_string
@@ -108,6 +120,10 @@ module "chat_webservice" {
   create_namespace = false
 
   force_update = false
+
+  helm_set_values = {
+    "app.image.tag" = var.chat_image_tag
+  }
 
   helm_set_sensitive_values = {
     "app.secret.data.DiscordBotToken"              = local.discord_bot_token

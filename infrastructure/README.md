@@ -9,7 +9,7 @@ are preserved.
 
 ```text
 infrastructure/
-|-- deploy.ps1                  # Build images, apply the whole root, wait for rollouts
+|-- deploy.ps1                  # Build versioned images, apply the whole root, wait for rollouts
 |-- deploy-all.ps1              # Compatibility alias for deploy.ps1
 |-- providers.tf                # Shared backend and provider configuration
 |-- main.tf                     # Namespace, registry credentials, Dapr and applications
@@ -48,20 +48,23 @@ Terraform reads these secrets from the shared Key Vault `kv-pi-homelab` (`pi-sha
 ```powershell
 ./infrastructure/deploy.ps1 -AutoApprove
 
-# Apply infrastructure using the already published images:
+# Apply infrastructure using images the registry already has for this version:
 ./infrastructure/deploy.ps1 -SkipBuild -AutoApprove
-
-# Force image rebuilds and application restarts:
-./infrastructure/deploy.ps1 -Force -AutoApprove
 ```
 
 All images are built before the single Terraform plan/apply. Applications wait
 for Dapr and registry credentials; chat is applied after the other applications.
 The web images remain amd64/arm64, and the Functions images remain amd64.
-Each image has its own ignored source-hash directory. Rebuilt `latest` images
-are explicitly rolled out; unchanged applies do not generate timestamps or
-restart workloads. `-SkipBuild -Force` restarts the existing published images.
-The script fails if any application or Dapr rollout fails.
+Every image is tagged with one version, `<commit date, UTC>.0-<short commit>` of
+the checkout (or `-Version`), so the checkout must have no uncommitted changes. A
+version is built and pushed once; Terraform sets each release's tag
+(`*_image_tag` variables, no defaults), so a new version rolls every application
+out and redeploying the same version changes nothing. `-Force` no longer has an
+effect. The script fails if any application or Dapr rollout fails.
+
+The Pi Ops pipeline (`.pi-ops/mudak-ai.yml`) calls `deploy.ps1 -Stage Build -Image
+<service>` and `-Stage Prepare`, then plans and applies this root itself with the
+run version, after approval.
 
 ## Validate
 
@@ -73,7 +76,7 @@ python -m unittest discover -s infrastructure/tests -v
 terraform -chdir=infrastructure init -input=false
 terraform -chdir=infrastructure fmt -check
 terraform -chdir=infrastructure validate
-terraform -chdir=infrastructure plan -input=false
+terraform -chdir=infrastructure plan -input=false -var tts_api_image_tag=<version> -var tts_functions_image_tag=<version> -var voice_functions_image_tag=<version> -var chat_image_tag=<version>
 ```
 
 Tests protect immutable selectors, service identities, image paths, named ports,

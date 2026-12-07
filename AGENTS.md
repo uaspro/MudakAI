@@ -17,13 +17,14 @@ Discord AI chat and text-to-speech voice bot with an event-driven serverless aud
 - **Connectors**: `src/MudakAI.Net/MudakAI.Connectors.{Discord,OpenAI,Azure.Blob,Azure.Table}/`.
 - **Tests**: `tests/MudakAI.Tests/` (`OpenAIContractTests.cs`, `TextToSpeechApiTests.cs`), `infrastructure/tests/test_infrastructure.py`.
 - **Infra**: `infrastructure/{deploy.ps1,main.tf,secrets.tf,README.md,helm/{chat-webservice,tts-api,tts-functions,voice-functions}/}`.
+- **Pipeline (Pi Ops)**: `.pi-ops/mudak-ai.yml` (tests, four images pushed once with the run version, Terraform plan/approval/apply, health gate on the four Deployments, rollback to the previous version); it calls the `deploy.ps1 -Stage Build|Prepare` entry points.
 
 ## Commands
 Run from **repo root (`C:\Dev\Pi\mudak-ai`)**:
 - `dotnet test --project tests/MudakAI.Tests/MudakAI.Tests.csproj -c Release` (`--project` required by `global.json` MTP runner; uses fakes).
 - `python -m unittest discover -s infrastructure/tests -v` (requires `PyYAML`).
 - `terraform -chdir=infrastructure fmt -check && terraform -chdir=infrastructure validate` (after `init`).
-- `./infrastructure/deploy.ps1 -AutoApprove` (single consolidated Terraform root; supports `-SkipBuild`, `-Force`).
+- `./infrastructure/deploy.ps1 -AutoApprove` (single consolidated Terraform root; supports `-SkipBuild`, `-Version`; `-Force` has no effect). Images are tagged with the version `<commit date, UTC>.0-<short commit>`, so the checkout must have no uncommitted changes.
 - Local Compose (from `src/MudakAI.Net/`): `docker compose up` (needs `SERVICE_BUS_CONNECTION_STRING`).
 
 ## Architecture & Dependencies
