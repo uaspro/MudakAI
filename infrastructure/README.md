@@ -33,6 +33,10 @@ secret contents come from sensitive Terraform inputs.
 
 ## Deploy
 
+Routine deployments are runs of the Pi Ops pipeline `mudak-ai` (see the end of this
+section and `pi-ops/docs/agents.md`). The commands below are the bootstrap and recovery
+path, and the way to restart every application without a new version (`-Force`).
+
 Use PowerShell with Terraform, Helm, kubectl, an authenticated Azure CLI session,
 and access to Kubernetes context `t3-k3s`. Image builds also need Docker buildx
 and SSH/SCP access to `uaspro@t3`, as required by the shared image builder.

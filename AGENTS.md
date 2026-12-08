@@ -24,12 +24,19 @@ Run from **repo root (`C:\Dev\Pi\mudak-ai`)**:
 - `dotnet test --project tests/MudakAI.Tests/MudakAI.Tests.csproj -c Release` (`--project` required by `global.json` MTP runner; uses fakes).
 - `python -m unittest discover -s infrastructure/tests -v` (requires `PyYAML`).
 - `terraform -chdir=infrastructure fmt -check && terraform -chdir=infrastructure validate` (after `init`).
-- `./infrastructure/deploy.ps1 -AutoApprove` (single consolidated Terraform root; supports `-SkipBuild`, `-Version`, and `-Force`, which restarts every application after the apply). Images are tagged with the version `<commit date, UTC>.0-<short commit>`, so the checkout must have no uncommitted changes.
+- Deploy through Pi Ops (see Deployment). Hand path, for bootstrap, recovery, and a restart without a new version: `./infrastructure/deploy.ps1 -AutoApprove` (single consolidated Terraform root; supports `-SkipBuild`, `-Version`, and `-Force`, which restarts every application after the apply). Images are tagged with the version `<commit date, UTC>.0-<short commit>`, so the checkout must have no uncommitted changes.
 - Local Compose (from `src/MudakAI.Net/`): `docker compose up` (needs `SERVICE_BUS_CONNECTION_STRING`).
 
 ## Architecture & Dependencies
 - **Pipeline**: Discord -> `Chat.WebService` (Table Storage + OpenAI `gpt-4.1-mini`) -> Dapr (`mudakaitexttospeech-api`) -> `TextToSpeech.API` -> Service Bus `text-to-speech` -> `TextToSpeech.Functions` (OpenAI `gpt-4o-mini-tts` WAV) -> Blob `audio` + Service Bus `playback` -> `Voice.Functions` (Blob lease `locks`, `ffmpeg` PCM -> Discord Voice).
 - **Infra & Secrets**: Namespace `mudakai`, owns `dapr` Helm release (`dapr-system`). Consumes `../../pi-shared-infrastructure/library/` and `kv-pi-homelab` (`registry-password`, `discord-bot-token`, `openai-api-key`, `azure-storage-connection-string`, `azure-service-bus-connection-string`).
+
+## Deployment
+- **Pipeline**: Pi Ops `mudak-ai` (`.pi-ops/mudak-ai.yml`, read from `master`): build (the .NET tests in the pinned SDK image, the chart tests, images `mudakai-chat`, `mudakai-tts-api`, `mudakai-tts-functions`, `mudakai-voice-functions` pushed once under the run version), no test stage, deploy to `prod` (Prepare, Terraform `infrastructure/`, state key `mudakai/terraform.tfstate`, health gate), rollback to the previous version.
+- **Deploy**: `C:\Dev\Pi\pi-ops\scripts\pi-ops.ps1 run mudak-ai -Wait` (exit code 4: a plan waits), `plan mudak-ai#<n>`, read every line, then `approve mudak-ai#<n> -PlanSha256 <hash> -Reason "<why>" -Wait`; or the MCP tools `start_run`, `wait`, `plan`, `decide`. Dry-run first (`-DryRun`) when the change touches `infrastructure/` or `.pi-ops/`. The loop and the plan rules: `pi-ops/docs/agents.md`.
+- **Plan**: normally 0 to add, 4 to change, 0 to destroy: each of the four Helm releases gains the run version as `app.image.tag`; the `dapr` release does not change. Stop on any destroy or replace, on a change to the `dapr` release or `dapr-system` that the change does not explain, and on Secret changes nobody asked for.
+- **Healthy**: there is no public URL; `pi-ops.ps1 health mudak-ai` shows the four application Deployments (`chat`, `tts-api`, `tts-functions`, `voice-functions`) rolled out on the run version and the Dapr control plane (`dapr-operator`, `dapr-sentry`, `dapr-sidecar-injector`) ready. Nothing checks the bots themselves.
+- **Hand-only**: restarting the applications without a new version (after a secret rotation): `./infrastructure/deploy.ps1 -SkipBuild -Force -AutoApprove`; a pipeline run of the same version changes nothing. Otherwise `infrastructure/deploy.ps1` (and its alias `deploy-all.ps1`) is the recovery path (`homelab/RECOVERY.md`) and needs a clean checkout.
 
 ## Gotchas & Docs
 - Always pass `--project` to `dotnet test` (MTP runner in `global.json`).
