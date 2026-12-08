@@ -6,6 +6,10 @@
 # restarts them), Terraform waits for the Helm rollouts, and the health gate checks that every
 # Deployment runs the run version. The services have no public URL, so health is the Deployments.
 #
+# The .NET tests run in the SDK image global.json pins (mcr.microsoft.com/dotnet/sdk:<pin>), because
+# the PC agent has Docker but not that SDK. The checkout is mounted read-only and copied inside the
+# container, so nothing is written to it.
+#
 # No test stage: the repository's suites are the .NET tests (fakes) and the chart rendering tests,
 # both in the build; the local Compose setup needs a real Service Bus connection.
 schema: 1
@@ -60,9 +64,11 @@ stages:
       - name: dotnet
         displayName: .NET tests
         steps:
-          - displayName: dotnet test MudakAI.Tests
+          - displayName: dotnet test MudakAI.Tests (pinned SDK image)
             script: |
-              dotnet test --project tests/MudakAI.Tests/MudakAI.Tests.csproj -c Release; exit $LASTEXITCODE
+              $sdk = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version
+              docker run --rm -v "${PWD}:/repo:ro" "mcr.microsoft.com/dotnet/sdk:$sdk" sh -c "cp -r /repo /src && cd /src && dotnet test --project tests/MudakAI.Tests/MudakAI.Tests.csproj -c Release"
+              exit $LASTEXITCODE
             shell: powershell
             dryRun: run
       - name: charts
