@@ -7,8 +7,8 @@
     -AutoApprove), and waits for the application and Dapr rollouts. A new version tag rolls each
     application out by itself.
 .PARAMETER Force
-    Kept for compatibility; a version is built once and a new tag rolls the applications out, so it
-    has no effect.
+    Restart every application after the apply even when its version did not change (for example to
+    read a rotated secret). A version is built once, so it rebuilds nothing.
 .PARAMETER SkipBuild
     Deploy a version the registry already has for every image (-Version, or this checkout's) without
     building.
@@ -80,10 +80,6 @@ if ($Stage -eq "Prepare") {
     return
 }
 
-if ($Force) {
-    Write-Host "-Force has no effect: a version is built once, and a new version tag rolls the applications out." -ForegroundColor Yellow
-}
-
 $previousTags = @{}
 Push-Location $PSScriptRoot
 try {
@@ -109,7 +105,12 @@ try {
     }
     Invoke-TerraformDeploy -Namespace "mudakai" -AutoApprove:$AutoApprove
 
+    # A new version tag rolls an application out by itself; -Force restarts it anyway.
     foreach ($service in $services) {
+        if ($Force) {
+            kubectl rollout restart "deployment/$($service.Name)" -n mudakai
+            if ($LASTEXITCODE -ne 0) { throw "Failed to restart $($service.Name)" }
+        }
         kubectl rollout status "deployment/$($service.Name)" -n mudakai --timeout=300s
         if ($LASTEXITCODE -ne 0) { throw "Rollout failed for $($service.Name)" }
     }

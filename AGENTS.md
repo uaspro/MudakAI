@@ -24,7 +24,7 @@ Run from **repo root (`C:\Dev\Pi\mudak-ai`)**:
 - `dotnet test --project tests/MudakAI.Tests/MudakAI.Tests.csproj -c Release` (`--project` required by `global.json` MTP runner; uses fakes).
 - `python -m unittest discover -s infrastructure/tests -v` (requires `PyYAML`).
 - `terraform -chdir=infrastructure fmt -check && terraform -chdir=infrastructure validate` (after `init`).
-- `./infrastructure/deploy.ps1 -AutoApprove` (single consolidated Terraform root; supports `-SkipBuild`, `-Version`; `-Force` has no effect). Images are tagged with the version `<commit date, UTC>.0-<short commit>`, so the checkout must have no uncommitted changes.
+- `./infrastructure/deploy.ps1 -AutoApprove` (single consolidated Terraform root; supports `-SkipBuild`, `-Version`, and `-Force`, which restarts every application after the apply). Images are tagged with the version `<commit date, UTC>.0-<short commit>`, so the checkout must have no uncommitted changes.
 - Local Compose (from `src/MudakAI.Net/`): `docker compose up` (needs `SERVICE_BUS_CONNECTION_STRING`).
 
 ## Architecture & Dependencies

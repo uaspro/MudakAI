@@ -50,6 +50,9 @@ Terraform reads these secrets from the shared Key Vault `kv-pi-homelab` (`pi-sha
 
 # Apply infrastructure using images the registry already has for this version:
 ./infrastructure/deploy.ps1 -SkipBuild -AutoApprove
+
+# Also restart every application (for example after a secret rotation):
+./infrastructure/deploy.ps1 -SkipBuild -Force -AutoApprove
 ```
 
 All images are built before the single Terraform plan/apply. Applications wait
@@ -59,8 +62,9 @@ Every image is tagged with one version, `<commit date, UTC>.0-<short commit>` of
 the checkout (or `-Version`), so the checkout must have no uncommitted changes. A
 version is built and pushed once; Terraform sets each release's tag
 (`*_image_tag` variables, no defaults), so a new version rolls every application
-out and redeploying the same version changes nothing. `-Force` no longer has an
-effect. The script fails if any application or Dapr rollout fails.
+out and redeploying the same version changes nothing. `-Force` restarts every
+application after the apply anyway; it no longer rebuilds images. The script
+fails if any application or Dapr rollout fails.
 
 The Pi Ops pipeline (`.pi-ops/mudak-ai.yml`) calls `deploy.ps1 -Stage Build -Image
 <service>` and `-Stage Prepare`, then plans and applies this root itself with the
