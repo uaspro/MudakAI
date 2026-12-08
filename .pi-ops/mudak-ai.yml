@@ -2,13 +2,17 @@
 # dapr-system): chat web service, speech API, speech Functions worker, and voice Functions. Stages call
 # infrastructure/deploy.ps1 entry points, so a hand deployment and the pipeline share one
 # implementation; the terraform step plans and applies infrastructure/ with the version the build
-# pushed for all four images. A new version tag rolls each application out (the hand path no longer
-# restarts them), Terraform waits for the Helm rollouts, and the health gate checks that every
-# Deployment runs the run version. The services have no public URL, so health is the Deployments.
+# pushed for all four images. A new version tag rolls each application out, Terraform waits for the
+# Helm rollouts, and the health gate checks that every application Deployment runs the run version
+# and that the Dapr control plane's Deployments are ready (the hand path waits for both the same
+# way). The services have no public URL, so health is the Deployments.
 #
 # The .NET tests run in the SDK image global.json pins (mcr.microsoft.com/dotnet/sdk:<pin>), because
 # the PC agent has Docker but not that SDK. The checkout is mounted read-only and copied inside the
-# container, so nothing is written to it.
+# container, so nothing is written to it. The container is removed when the step ends: by finally on
+# success or failure, and on cancel (which kills the step's processes without running finally)
+# because it stops when its stdin closes, which docker run -i does when the process that started it
+# goes away.
 #
 # No test stage: the repository's suites are the .NET tests (fakes) and the chart rendering tests,
 # both in the build; the local Compose setup needs a real Service Bus connection.
@@ -56,6 +60,14 @@ environments:
       - name: voice-functions
         image: mudakai-voice-functions
         kubernetes: { namespace: mudakai, deployment: voice-functions, context: t3-k3s }
+      # The Dapr control plane this root installs (helm_release.dapr); the applications need its
+      # sidecar injector. Not built here, so no image.
+      - name: dapr-operator
+        kubernetes: { namespace: dapr-system, deployment: dapr-operator, context: t3-k3s }
+      - name: dapr-sentry
+        kubernetes: { namespace: dapr-system, deployment: dapr-sentry, context: t3-k3s }
+      - name: dapr-sidecar-injector
+        kubernetes: { namespace: dapr-system, deployment: dapr-sidecar-injector, context: t3-k3s }
 
 stages:
   - name: build
@@ -67,8 +79,24 @@ stages:
           - displayName: dotnet test MudakAI.Tests (pinned SDK image)
             script: |
               $sdk = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version
-              docker run --rm -v "${PWD}:/repo:ro" "mcr.microsoft.com/dotnet/sdk:$sdk" sh -c "cp -r /repo /src && cd /src && dotnet test --project tests/MudakAI.Tests/MudakAI.Tests.csproj -c Release"
-              exit $LASTEXITCODE
+              $name = 'mudak-ai-' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+              # The shell in the container hands its stdin (fd 3) to a watcher that stops it at EOF.
+              $start = New-Object System.Diagnostics.ProcessStartInfo 'docker'
+              $start.Arguments = ('run -i --rm --init --name {0} -v "{1}:/repo:ro" mcr.microsoft.com/dotnet/sdk:{2} ' +
+                'sh -c "exec 3<&0; (cat <&3 >/dev/null; kill $$) & exec 3<&- </dev/null; ' +
+                'cp -r /repo /src && cd /src && dotnet test --project tests/MudakAI.Tests/MudakAI.Tests.csproj -c Release"') -f $name, (Get-Location).Path, $sdk
+              $start.UseShellExecute = $false
+              $start.RedirectStandardInput = $true   # held open while this process lives
+              $tests = [System.Diagnostics.Process]::Start($start)
+              try {
+                $tests.WaitForExit()
+                $code = $tests.ExitCode
+              }
+              finally {
+                $left = docker ps -aq --filter "name=$name"
+                if ($left) { docker rm -f $left | Out-Null }
+              }
+              exit $code
             shell: powershell
             dryRun: run
       - name: charts
